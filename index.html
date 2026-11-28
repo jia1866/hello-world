@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hello World ✨</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #05010f; }
+  canvas { position: fixed; inset: 0; z-index: 0; }
+
+  .center {
+    position: relative;
+    z-index: 2;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    font-family: "Segoe UI", "PingFang SC", system-ui, sans-serif;
+  }
+
+  h1 {
+    font-size: clamp(3rem, 14vw, 11rem);
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    background: linear-gradient(90deg,#ff5edb,#7b5cff,#5ce1ff,#5cff9e,#ffd75c,#ff5edb);
+    background-size: 300% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: hue 6s linear infinite, float 4s ease-in-out infinite;
+    text-shadow: 0 0 40px rgba(123,92,255,0.5);
+    filter: drop-shadow(0 0 18px rgba(255,94,219,0.45));
+  }
+  @keyframes hue { to { background-position: 300% 0; } }
+  @keyframes float { 0%,100%{ transform: translateY(0);} 50%{ transform: translateY(-14px);} }
+
+  .sub {
+    margin-top: 1rem;
+    color: #cdd2ff;
+    font-size: clamp(0.9rem, 2.5vw, 1.4rem);
+    letter-spacing: 0.35em;
+    opacity: 0.85;
+    animation: fade 3s ease-in-out infinite alternate;
+  }
+  @keyframes fade { from{opacity:.35} to{opacity:.95} }
+
+  .btn {
+    margin-top: 2.4rem;
+    padding: 0.85rem 2.4rem;
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+    color: #fff;
+    cursor: pointer;
+    border: none;
+    border-radius: 999px;
+    background: linear-gradient(90deg,#7b5cff,#ff5edb);
+    box-shadow: 0 0 25px rgba(123,92,255,0.6), 0 0 45px rgba(255,94,219,0.4);
+    transition: transform .2s ease, box-shadow .2s ease;
+  }
+  .btn:hover { transform: scale(1.08); box-shadow: 0 0 35px rgba(123,92,255,0.9), 0 0 60px rgba(255,94,219,0.6); }
+  .btn:active { transform: scale(0.97); }
+
+  .note { position: relative; z-index: 2; color:#6b6f9a; font-size:.8rem; margin-top:1.2rem; letter-spacing:.2em; }
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<div class="center">
+  <h1>HELLO WORLD</h1>
+  <div class="sub">你好 世界</div>
+  <button class="btn" id="play">▶ 播放背景音乐</button>
+  <div class="note">点击按钮 · 音乐由代码实时生成</div>
+</div>
+
+<script>
+/* ---------- 炫酷粒子背景 ---------- */
+const canvas = document.getElementById('bg');
+const ctx = canvas.getContext('2d');
+let W, H, particles;
+function resize(){
+  W = canvas.width = innerWidth;
+  H = canvas.height = innerHeight;
+  particles = Array.from({length: 130}, () => ({
+    x: Math.random()*W, y: Math.random()*H,
+    r: Math.random()*2.5+0.5,
+    vx: (Math.random()-0.5)*0.6, vy: (Math.random()-0.5)*0.6,
+    hue: Math.random()*360
+  }));
+}
+resize();
+addEventListener('resize', resize);
+
+function draw(){
+  ctx.fillStyle = 'rgba(5,1,15,0.18)';
+  ctx.fillRect(0,0,W,H);
+  for(const p of particles){
+    p.x+=p.vx; p.y+=p.vy;
+    if(p.x<0||p.x>W) p.vx*=-1;
+    if(p.y<0||p.y>H) p.vy*=-1;
+    ctx.beginPath();
+    ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
+    ctx.fillStyle = `hsl(${p.hue},90%,65%)`;
+    ctx.shadowBlur = 12; ctx.shadowColor = ctx.fillStyle;
+    ctx.fill();
+  }
+  ctx.shadowBlur = 0;
+  requestAnimationFrame(draw);
+}
+draw();
+
+/* ---------- 用 Web Audio API 生成背景音乐 ---------- */
+let audioCtx, playing = false, masterGain, scheduler;
+const notes = [261.63,329.63,392.00,523.25,392.00,329.63]; // C E G C G E 简单旋律
+let step = 0;
+
+function startMusic(){
+  audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)();
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = 0.18;
+  masterGain.connect(audioCtx.destination);
+
+  function playNote(freq, t, dur){
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = 'triangle';
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(1, t+0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, t+dur);
+    o.connect(g); g.connect(masterGain);
+    o.start(t); o.stop(t+dur);
+  }
+
+  function loop(){
+    const t = audioCtx.currentTime;
+    const f = notes[step % notes.length];
+    playNote(f, t, 0.35);
+    playNote(f/2, t, 0.5);          // 低八度铺底
+    if(step % 2 === 0) playNote(f*1.5, t, 0.2); // 和声点缀
+    step++;
+    scheduler = setTimeout(loop, 420); // 节奏
+  }
+  loop();
+}
+
+const btn = document.getElementById('play');
+btn.addEventListener('click', () => {
+  if(!playing){
+    startMusic();
+    playing = true;
+    btn.textContent = '⏸ 暂停音乐';
+  } else {
+    clearTimeout(scheduler);
+    playing = false;
+    btn.textContent = '▶ 播放背景音乐';
+  }
+});
+</script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a61b49747ff05fda',t:'MTc5NTg4ODk4MQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a61b49747ff05fda',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+</body>
+</html>
